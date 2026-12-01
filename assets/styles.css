@@ -505,10 +505,15 @@ body:has(.wiki-editor[open]) { overflow: hidden; }
 .editor-views button[aria-pressed="true"] { color: var(--accent); background: var(--editor-active); font-weight: 600; }
 
 .editor-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; }
-.editor-panes[data-mode="write"], .editor-panes[data-mode="preview"] { grid-template-columns: minmax(0, 1fr); }
+.editor-panes[data-mode="visual"], .editor-panes[data-mode="write"], .editor-panes[data-mode="preview"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.editor-panes:not([data-mode="visual"]) .editor-visual,
+.editor-panes[data-mode="visual"] .editor-write,
+.editor-panes[data-mode="visual"] .editor-preview-pane,
 .editor-panes[data-mode="write"] .editor-preview-pane,
 .editor-panes[data-mode="preview"] .editor-write { display: none; }
-.editor-write, .editor-preview-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.editor-visual, .editor-write, .editor-preview-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .editor-panes[data-mode="split"] .editor-preview-pane { border-left: 1px solid var(--border); }
 .editor-pane-label {
   padding: 9px 20px;
@@ -533,6 +538,62 @@ body:has(.wiki-editor[open]) { overflow: hidden; }
 .editor-preview-scroll .note { max-width: none; font-size: 1rem; overflow-wrap: anywhere; }
 .editor-preview-scroll .note table { display: block; }
 .editor-preview-empty { margin-top: 0; color: var(--fg-muted); }
+
+.visual-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 24px; }
+.visual-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 43px; padding-block: 5px; }
+.visual-controls .site-action { min-height: 30px; padding-block: 3px; }
+.visual-document.note.markdown-body {
+  width: min(100%, 830px);
+  min-height: 100%;
+  margin-inline: auto;
+  padding: 30px 36px 44px;
+  font-size: 1rem;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.visual-block { position: relative; margin: 0 0 1rem; border-radius: 5px; }
+.visual-block > :first-child { margin-top: 0; }
+.visual-block > :last-child { margin-bottom: 0; }
+.visual-document .visual-block table { display: block; }
+.visual-block[data-editable] { cursor: text; outline: none; }
+.visual-block[data-editable]:hover { background: var(--bg-soft); }
+.visual-block[data-editable]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.visual-block[data-editable]:empty { min-height: 1.5em; background: var(--bg-soft); }
+.visual-block[data-editable]:empty::before { content: '编辑此段 Markdown'; color: var(--fg-muted); font-size: .875rem; }
+.visual-block[data-editable] a, .visual-block[data-editable] summary { cursor: inherit; }
+.visual-active { background: var(--bg-soft); box-shadow: -3px 0 var(--accent); }
+.visual-input {
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  min-height: 1.72em;
+  padding: 0 4px;
+  border: 0;
+  outline: none;
+  resize: none;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  tab-size: 2;
+}
+.visual-input[data-kind="source"] { font: .9375rem / 1.65 ui-monospace, Menlo, Consolas, monospace; }
+.visual-input[data-kind^="h"] { font-weight: 600; line-height: 1.3; }
+.visual-input[data-kind="h1"] { font-size: 2em; }
+.visual-input[data-kind="h2"] { font-size: 1.5em; }
+.visual-input[data-kind="h3"] { font-size: 1.25em; }
+.visual-add {
+  display: block;
+  margin: 0 0 1rem;
+  padding: 3px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: .875rem;
+  cursor: pointer;
+}
+.visual-add:hover { color: var(--accent); border-color: var(--accent); }
 
 .editor-footer { border-top: 1px solid var(--border); background: var(--bg-soft); }
 .editor-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px; font-size: .875rem; }
@@ -570,6 +631,8 @@ body:has(.wiki-editor[open]) { overflow: hidden; }
   .editor-header { flex-wrap: wrap; }
   .editor-identity { flex-basis: 200px; }
   .editor-pane-label, .editor-write textarea, .editor-preview-scroll { padding-inline: 12px; }
+  .visual-shortcut { display: none; }
+  .visual-document.note.markdown-body { padding: 20px 16px 36px; }
   .editor-views [data-mode="split"] { display: none; }
   .editor-footer { flex-wrap: wrap; }
   .editor-actions { margin-left: auto; }

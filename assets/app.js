@@ -2,6 +2,7 @@
  * 数据来源：仓库里的 notes/**.md 与构建时生成的 notes/index.json
  */
 import { bindEditor, encodeNotePath } from './editor.js';
+import { renderSourceBlocks } from './visual-editor.js';
 
 (function () {
   'use strict';
@@ -382,12 +383,8 @@ import { bindEditor, encodeNotePath } from './editor.js';
     });
   }
 
-  function renderMarkdown(article, body, path, preview) {
-    if (!window.DOMPurify || !window.DOMPurify.isSupported) {
-      article.textContent = body;
-      return;
-    }
-    var markup = window.DOMPurify.sanitize(md.render(body), {
+  function renderMarkdownHtml(html, path, preview) {
+    var markup = window.DOMPurify.sanitize(html, {
       RETURN_DOM_FRAGMENT: true,
       ADD_ATTR: ['target', 'rel', 'align', 'loading', 'decoding'],
       FORBID_TAGS: ['form', 'style'],
@@ -395,12 +392,20 @@ import { bindEditor, encodeNotePath } from './editor.js';
       SANITIZE_NAMED_PROPS: preview
     });
     fixResourceUrls(markup, path);
-    article.replaceChildren(markup);
-    Array.prototype.forEach.call(article.querySelectorAll('pre code'), function (code) {
+    Array.prototype.forEach.call(markup.querySelectorAll('pre code'), function (code) {
       if (window.hljs) {
         try { window.hljs.highlightElement(code); } catch (e) { /* noop */ }
       }
     });
+    return markup;
+  }
+
+  function renderMarkdown(article, body, path, preview) {
+    if (window.DOMPurify && window.DOMPurify.isSupported) {
+      article.replaceChildren(renderMarkdownHtml(md.render(body), path, preview));
+    } else {
+      article.textContent = body;
+    }
   }
 
   function renderNote(src, path) {
@@ -625,6 +630,16 @@ import { bindEditor, encodeNotePath } from './editor.js';
       repo: cfg.repo,
       branch: cfg.branch,
       currentNote: function () { return state.current; },
+      renderBlocks: function (source, path) {
+        var body = splitFrontmatter(source).body;
+        var offset = source.length - body.length;
+        if (!window.DOMPurify || !window.DOMPurify.isSupported) {
+          return body ? [{ start: offset, end: source.length, kind: 'source', content: document.createTextNode(body) }] : [];
+        }
+        return renderSourceBlocks(md, body, offset, function (html) {
+          return renderMarkdownHtml(html, path, true);
+        });
+      },
       renderPreview: function (source, path, article) {
         var body = splitFrontmatter(source).body;
         renderMarkdown(article, body, path, true);

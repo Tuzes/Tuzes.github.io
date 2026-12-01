@@ -93,13 +93,23 @@
         <button type="button" data-insert="table">表格</button>
       </div>
       <div id="editorViews" class="editor-views" role="group" aria-label="显示模式">
-        <button type="button" data-mode="write" aria-pressed="false">编辑</button>
-        <button type="button" data-mode="split" aria-pressed="true">并排</button>
+        <button type="button" data-mode="visual" aria-pressed="true">即时编辑</button>
+        <button type="button" data-mode="write" aria-pressed="false">源码</button>
+        <button type="button" data-mode="split" aria-pressed="false">并排</button>
         <button type="button" data-mode="preview" aria-pressed="false">预览</button>
       </div>
     </div>
 
-    <div class="editor-panes" id="editorPanes" data-mode="split">
+    <div class="editor-panes" id="editorPanes" data-mode="visual">
+      <section class="editor-visual" aria-label="即时编辑">
+        <div class="editor-pane-label visual-controls">
+          <span>点击正文编辑<span class="visual-shortcut"> · Ctrl 或 ⌘ + Enter 完成此段</span></span>
+          <button id="editorVisualDone" type="button" class="site-action" hidden>完成此段</button>
+        </div>
+        <div class="visual-scroll" id="editorVisualScroll">
+          <article id="editorVisualArticle" class="note markdown-body visual-document" aria-label="笔记正文" tabindex="-1"></article>
+        </div>
+      </section>
       <section class="editor-write" aria-labelledby="editorSourceLabel">
         <label id="editorSourceLabel" class="editor-pane-label" for="editorSource">Markdown</label>
         <textarea id="editorSource" placeholder="用 # 写标题，然后开始正文…" spellcheck="false"></textarea>

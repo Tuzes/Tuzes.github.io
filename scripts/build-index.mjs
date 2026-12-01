@@ -108,7 +108,19 @@ for (const entry of ['index.html', 'README.md', '404.html']) {
     await cp(path.join(ROOT, entry), path.join(OUT, entry));
   } catch { /* 可选文件 */ }
 }
-await cp(path.join(ROOT, 'assets'), path.join(OUT, 'assets'), { recursive: true });
+const assets = path.join(ROOT, 'assets');
+await cp(assets, path.join(OUT, 'assets'), { recursive: true });
+
+// Keep the HTML, stylesheet and JavaScript modules on the same release under Pages caching.
+const uiFiles = (await readdir(assets)).filter(name => /\.(js|css)$/.test(name)).sort();
+const uiHash = createHash('sha256');
+for (const name of uiFiles) uiHash.update(name).update(await readFile(path.join(assets, name)));
+const uiDir = `assets/ui-${uiHash.digest('hex').slice(0, 12)}`;
+await mkdir(path.join(OUT, uiDir));
+for (const name of uiFiles) await cp(path.join(assets, name), path.join(OUT, uiDir, name));
+const index = await readFile(path.join(ROOT, 'index.html'), 'utf8');
+await writeFile(path.join(OUT, 'index.html'), index.replace(/(src|href)="assets\/(app\.js|styles\.css)"/g, `$1="${uiDir}/$2"`));
+
 await cp(NOTES, path.join(OUT, 'notes'), { recursive: true });
 await writeFile(path.join(OUT, '.nojekyll'), '');
 

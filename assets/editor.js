@@ -1,3 +1,5 @@
+import { bindVisualEditor } from './visual-editor.js';
+
 export function encodeNotePath(path) {
   return path.split('/').map(encodeURIComponent).join('/');
 }
@@ -36,7 +38,7 @@ function decodeContent(encoded) {
   return new TextDecoder().decode(Uint8Array.from(atob(encoded.replace(/\s/g, '')), char => char.charCodeAt(0)));
 }
 
-export function bindEditor({ repo, branch, currentNote, renderPreview }) {
+export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlocks }) {
   const dialog = document.getElementById('wikiEditor');
   const get = name => dialog.querySelector('#editor' + name);
   const pathInput = get('Path');
@@ -68,6 +70,18 @@ export function bindEditor({ repo, branch, currentNote, renderPreview }) {
   const draftKey = () => 'wiki-draft:' + repo + ':' + branch + ':' + (note.path || 'new');
   const pathValue = () => note.path || 'notes/' + pathInput.value.trim().replace(/^notes\//, '');
   const hasChanges = () => source.value !== normalizeSource(note.source) || (!note.path && Boolean(pathInput.value));
+  const previewPath = () => validPath(pathValue()) ? pathValue() : 'notes/draft.md';
+  const visualArticle = get('VisualArticle');
+  const visualDone = get('VisualDone');
+  const visual = visualArticle && bindVisualEditor({
+    article: visualArticle,
+    scroll: get('VisualScroll'),
+    done: visualDone,
+    readText: () => source.value,
+    writeText: value => { source.value = value; updateDraft(); },
+    renderBlocks: value => renderBlocks(value, previewPath()),
+    isBusy: () => busy
+  });
 
   function writeDraft(value) {
     try {
@@ -118,19 +132,20 @@ export function bindEditor({ repo, branch, currentNote, renderPreview }) {
   }
 
   function updatePreview() {
-    if (panes.dataset.mode === 'write') return;
-    const path = pathValue();
-    const hasBody = renderPreview(source.value, validPath(path) ? path : 'notes/draft.md', preview);
+    if (panes.dataset.mode === 'write' || panes.dataset.mode === 'visual') return;
+    const hasBody = renderPreview(source.value, previewPath(), preview);
     get('PreviewEmpty').hidden = hasBody;
     preview.hidden = !hasBody;
   }
 
   function setView(mode) {
+    if (panes.dataset.mode === 'visual' && mode !== 'visual') visual.finish();
     panes.dataset.mode = mode;
     for (const button of views.querySelectorAll('button')) {
       button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     }
-    updatePreview();
+    if (mode === 'visual') visual.render();
+    else updatePreview();
   }
 
   function updateDraft() {
@@ -159,9 +174,14 @@ export function bindEditor({ repo, branch, currentNote, renderPreview }) {
     setResult(draft && !alreadyPublished ? '已恢复上次的草稿。' : '');
     setNoteLabels();
     updateDraft();
-    setView(mobileLayout.matches ? 'write' : 'split');
+    const mode = visual ? 'visual' : mobileLayout.matches ? 'write' : 'split';
+    visual?.reset();
+    setView(mode);
     dialog.showModal();
-    source.focus();
+    if (visual) {
+      if (!source.value.trim()) visual.startWriting();
+      else visualArticle.focus({ preventScroll: true });
+    } else source.focus();
   }
 
   function close() {
@@ -169,6 +189,7 @@ export function bindEditor({ repo, branch, currentNote, renderPreview }) {
     saveDraft();
     if (hasChanges() && !draftSaved && !window.confirm('草稿无法自动保存，仍要返回阅读吗？')) return;
     clearTimeout(previewTimer);
+    visual?.finish();
     hidePublish();
     dialog.close();
   }
@@ -177,9 +198,10 @@ export function bindEditor({ repo, branch, currentNote, renderPreview }) {
     const format = formats[name];
     if (busy || !format) return;
     if (panes.dataset.mode === 'preview') setView('write');
-    const value = source.value;
-    let start = source.selectionStart;
-    let end = source.selectionEnd;
+    const field = panes.dataset.mode === 'visual' ? visual.startWriting() : source;
+    const value = field.value;
+    let start = field.selectionStart;
+    let end = field.selectionEnd;
     if (format.block) {
       start = start === 0 ? 0 : value.lastIndexOf('\n', start - 1) + 1;
       if (format.template) {
@@ -197,15 +219,15 @@ export function bindEditor({ repo, branch, currentNote, renderPreview }) {
     const trailingLine = format.block && end < value.length && value[end] !== '\n' ? '\n' : '';
     const insertion = format.before + body + suffix + trailingLine;
     const bodyStart = start + format.before.length;
-    source.focus();
-    source.setSelectionRange(start, end);
+    field.focus();
+    field.setSelectionRange(start, end);
     // insertText retains the native undo history where supported.
     if (!document.execCommand('insertText', false, insertion)) {
-      source.setRangeText(insertion, start, end, 'end');
+      field.setRangeText(insertion, start, end, 'end');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
     }
-    if (format.url && selected) source.setSelectionRange(bodyStart + body.length + 2, start + insertion.length - 1);
-    else source.setSelectionRange(bodyStart, bodyStart + body.length);
-    updateDraft();
+    if (format.url && selected) field.setSelectionRange(bodyStart + body.length + 2, start + insertion.length - 1);
+    else field.setSelectionRange(bodyStart, bodyStart + body.length);
   }
 
   function preparePublish() {
@@ -236,6 +258,7 @@ export function bindEditor({ repo, branch, currentNote, renderPreview }) {
     for (const name of ['Close', 'Publish', 'Commit', 'CancelPublish', 'Reload']) get(name).disabled = value;
     for (const button of tools.querySelectorAll('button')) button.disabled = value;
     source.readOnly = value;
+    visual?.setBusy(value);
     token.readOnly = value;
     setNoteLabels();
   }
@@ -359,14 +382,26 @@ export function bindEditor({ repo, branch, currentNote, renderPreview }) {
     } else close();
   });
 
-  for (const input of [source, pathInput]) input.addEventListener('input', updateDraft);
+  source.addEventListener('input', () => {
+    visual?.reset();
+    updateDraft();
+  });
+  pathInput.addEventListener('input', () => {
+    updateDraft();
+    if (panes.dataset.mode === 'visual') visual.render();
+  });
   tools.addEventListener('click', event => {
     const button = event.target.closest('[data-insert]');
     if (button) insertFormat(button.dataset.insert);
   });
   views.addEventListener('click', event => {
     const button = event.target.closest('[data-mode]');
-    if (button) setView(button.dataset.mode);
+    if (button && button.dataset.mode !== panes.dataset.mode) setView(button.dataset.mode);
+  });
+  dialog.addEventListener('focusin', event => {
+    if (visual?.editing() && event.target !== visualDone && !visualArticle.contains(event.target) && !tools.contains(event.target)) {
+      visual.finish();
+    }
   });
   preview.addEventListener('click', event => {
     const link = event.target.closest('a');
@@ -376,9 +411,9 @@ export function bindEditor({ repo, branch, currentNote, renderPreview }) {
     if (dialog.open && event.matches && panes.dataset.mode === 'split') setView('write');
   });
   dialog.addEventListener('keydown', event => {
-    if (event.isComposing || !(event.ctrlKey || event.metaKey)) return;
+    if (event.isComposing || event.keyCode === 229 || !(event.ctrlKey || event.metaKey)) return;
     const key = event.key.toLowerCase();
-    if (key === 'b' && event.target === source) {
+    if (key === 'b' && (event.target === source || event.target === visual?.editing())) {
       event.preventDefault();
       insertFormat('bold');
     }
@@ -417,11 +452,16 @@ export function bindEditor({ repo, branch, currentNote, renderPreview }) {
   reload.addEventListener('click', () => {
     if (busy || latest === null || !window.confirm('载入 GitHub 版本会替换当前草稿。已经下载草稿备份了吗？')) return;
     note.source = source.value = latest;
+    visual?.reset();
     latest = null;
     setResult('已载入 GitHub 上的版本。');
     hidePublish();
     updateDraft();
     if (panes.dataset.mode === 'preview') setView('write');
-    source.focus();
+    if (panes.dataset.mode === 'visual') {
+      visual.render();
+      visualArticle.focus({ preventScroll: true });
+    }
+    else source.focus();
   });
 }
