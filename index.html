@@ -1,63 +1,77 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SiliconFlow API 示例</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 20px;
-        }
-        #response {
-            margin-top: 20px;
-            padding: 10px;
-            background-color: #f4f4f4;
-            border: 1px solid #ddd;
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tuzes 的笔记</title>
+<meta name="description" content="Tuzes 的个人笔记，Markdown 驱动。">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1117">
+
+<link rel="stylesheet" href="assets/vendor/github-markdown.css">
+<link rel="stylesheet" href="assets/vendor/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="assets/vendor/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="assets/styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📓</text></svg>">
 </head>
 <body>
-    <h1>SiliconFlow API 示例</h1>
-    <input type="text" id="userInput" placeholder="请输入您的问题..." style="width: 300px; padding: 10px;">
-    <button onclick="sendRequest()">发送请求</button>
-    <div id="response">
-        <p>API 响应将显示在这里...</p>
+
+<header class="topbar">
+  <button id="menuBtn" class="icon-btn" aria-label="打开目录" aria-expanded="false">☰</button>
+  <a class="brand" href="#/">📓 <span>Tuzes 的笔记</span></a>
+  <div class="spacer"></div>
+  <label class="filter">
+    <span class="filter-icon">⌕</span>
+    <input id="filterInput" type="search" placeholder="筛选标题 / 路径" autocomplete="off" spellcheck="false">
+  </label>
+  <a id="editLink" class="icon-btn edit-btn" target="_blank" rel="noopener" title="在 GitHub 编辑当前笔记" hidden>✎</a>
+</header>
+
+<div class="backdrop" id="backdrop" hidden></div>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <nav id="nav" class="nav" aria-label="笔记目录">
+      <p class="nav-hint">加载目录中…</p>
+    </nav>
+    <footer class="sidebar-foot">
+      <a id="repoLink" href="https://github.com/Tuzes/Tuzes.github.io" target="_blank" rel="noopener">仓库</a>
+      <span class="dot">·</span>
+      <span id="buildInfo">—</span>
+    </footer>
+  </aside>
+
+  <main class="main" id="main">
+    <div id="banner" class="banner" hidden>
+      <span id="bannerText"></span>
+      <button id="bannerAction" class="banner-btn" hidden></button>
+      <button id="bannerClose" class="banner-close" aria-label="关闭">×</button>
     </div>
 
-    <script>
-        function sendRequest() {
-            const userInput = document.getElementById('userInput').value;
-            const options = {
-                method: 'POST',
-                headers: {
-                    'Authorization': 'Bearer sk-vwfrbiykvrvdywylzqsphacbblfiumjtztjyvacpicnddkvb',
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    model: "deepseek-ai/DeepSeek-V3",
-                    messages: [{role: "user", content: userInput}],
-                    stream: false,
-                    max_tokens: 512,
-                    temperature: 0.7,
-                    top_p: 0.7,
-                    top_k: 50,
-                    frequency_penalty: 0.5,
-                    n: 1,
-                    response_format: {type: "text"}
-                })
-            };
+    <section id="home" class="home" hidden>
+      <h1 class="home-title">最近笔记</h1>
+      <p class="home-sub" id="homeSub"></p>
+      <ul class="recent" id="recentList"></ul>
+      <div class="home-tip">
+        <p><strong>怎么写笔记？</strong>在仓库 <code>notes/</code> 下新建 <code>.md</code> 文件，图片放到 <code>notes/assets/</code>，推送到 <code>main</code> 即可。</p>
+        <p>也可以在任何一篇笔记里点右上角 ✎ 直接跳到 GitHub 网页编辑器，图片可以拖进去自动上传。</p>
+      </div>
+    </section>
 
-            fetch('http://api.siliconflow.cn/v1/chat/completions', options)
-                .then(response => response.json())
-                .then(data => {
-                    document.getElementById('response').innerHTML = `<p><strong>响应内容:</strong> ${data.choices[0].message.content}</p>`;
-                })
-                .catch(err => {
-                    console.error('Error:', err);
-                    document.getElementById('response').innerHTML = `<p style="color: red;">请求失败，请检查控制台获取更多信息。</p>`;
-                });
-        }
-    </script>
+    <article id="note" class="note markdown-body" hidden></article>
+
+    <div id="status" class="status" hidden></div>
+  </main>
+</div>
+
+<noscript><p style="padding:2rem;font-family:system-ui">这个站点需要 JavaScript 才能把 Markdown 渲染成网页。</p></noscript>
+
+<script src="assets/vendor/markdown-it.min.js"></script>
+<script src="assets/vendor/markdown-it-footnote.min.js"></script>
+<script src="assets/vendor/markdown-it-task-lists.min.js"></script>
+<script src="assets/vendor/highlight.min.js"></script>
+<script src="assets/vendor/purify.min.js"></script>
+<script src="assets/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,12 @@
+# 构建产物
+_site/
+
+# 依赖
+node_modules/
+
+# 生成物
+notes/index.json
+
+# 系统垃圾
+.DS_Store
+Thumbs.db
