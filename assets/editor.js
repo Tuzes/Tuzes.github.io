@@ -1,4 +1,5 @@
 import { bindVisualEditor } from './visual-editor.js';
+import { bindPreviewScroll } from './preview-scroll.js';
 
 export function encodeNotePath(path) {
   return path.split('/').map(encodeURIComponent).join('/');
@@ -47,6 +48,10 @@ export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlo
   const views = get('Views');
   const panes = get('Panes');
   const preview = get('Preview');
+  const previewScroll = get('PreviewScroll') || preview.parentElement;
+  const syncScroll = get('SyncScroll');
+  const syncEnabled = () => dialog.open && panes.dataset.mode === 'split' && syncScroll?.checked;
+  const previewSync = syncScroll && bindPreviewScroll({ source, preview, scroll: previewScroll, enabled: syncEnabled });
   const draftStatus = get('DraftStatus');
   const publish = get('Publish');
   const publishForm = get('PublishForm');
@@ -133,14 +138,22 @@ export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlo
 
   function updatePreview() {
     if (panes.dataset.mode === 'write' || panes.dataset.mode === 'visual') return;
-    const hasBody = renderPreview(source.value, previewPath(), preview);
+    const top = previewScroll.scrollTop;
+    const markdown = source.value;
+    const path = previewPath();
+    const hasBody = syncEnabled()
+      ? previewSync.render(markdown, renderBlocks(markdown, path))
+      : renderPreview(markdown, path, preview);
     get('PreviewEmpty').hidden = hasBody;
     preview.hidden = !hasBody;
+    previewScroll.scrollTop = top;
+    previewSync?.align();
   }
 
   function setView(mode) {
     if (panes.dataset.mode === 'visual' && mode !== 'visual') visual.finish();
     panes.dataset.mode = mode;
+    if (syncScroll) get('SyncScrollLabel').hidden = mode !== 'split';
     for (const button of views.querySelectorAll('button')) {
       button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     }
@@ -398,6 +411,7 @@ export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlo
     const button = event.target.closest('[data-mode]');
     if (button && button.dataset.mode !== panes.dataset.mode) setView(button.dataset.mode);
   });
+  syncScroll?.addEventListener('change', updatePreview);
   dialog.addEventListener('focusin', event => {
     if (visual?.editing() && event.target !== visualDone && !visualArticle.contains(event.target) && !tools.contains(event.target)) {
       visual.finish();

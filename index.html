@@ -115,8 +115,13 @@
         <textarea id="editorSource" placeholder="用 # 写标题，然后开始正文…" spellcheck="false"></textarea>
       </section>
       <section class="editor-preview-pane" aria-labelledby="editorPreviewLabel">
-        <h2 id="editorPreviewLabel" class="editor-pane-label">实时预览</h2>
-        <div class="editor-preview-scroll">
+        <div class="editor-pane-label editor-preview-heading">
+          <h2 id="editorPreviewLabel">实时预览</h2>
+          <label id="editorSyncScrollLabel" class="editor-sync-scroll" hidden>
+            <input id="editorSyncScroll" type="checkbox">同步滚动
+          </label>
+        </div>
+        <div class="editor-preview-scroll" id="editorPreviewScroll">
           <p id="editorPreviewEmpty" class="editor-preview-empty">写下第一行，这里会显示笔记的样子。</p>
           <article id="editorPreview" class="note markdown-body" hidden></article>
         </div>

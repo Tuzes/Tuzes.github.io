@@ -8,6 +8,8 @@ https://tuzes.github.io/ —— 运行时渲染的 Markdown 笔记站。
 
 在站点右上角点「新建笔记」，或打开现有笔记点「编辑」。默认进入「即时编辑」。点击已经排版的正文，就能在原处修改该段。按 `Ctrl` / `⌘` + `Enter` 完成该段并重新排版，普通段落按 `Enter` 可继续写下一段。需要修改 Frontmatter、脚注定义或整份 Markdown 时，可以切到「源码」或「并排」。草稿会自动保存在本机，也可以下载 `.md` 文件。新笔记支持中文路径和子目录，例如 `技术/在线编辑.md`。
 
+「并排」模式可勾选「同步滚动」。右侧预览会跟随左侧源码所在的段落，输入触发重新渲染时也会重新对齐。
+
 发布时点「发布到 GitHub」。按编辑器里的链接创建 [fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)，只选 `Tuzes/Tuzes.github.io` 仓库，授予 `Contents: Read and write`。令牌只在这次发布界面使用，不写入仓库或浏览器草稿。确认后会提交到 `main`，由现有 GitHub Actions 流程更新 Pages。提交前如果发现 GitHub 上的版本有更新，界面会保留草稿，并提供下载草稿和载入新版的操作。
 
 也可以在本地仓库写笔记：
