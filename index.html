@@ -25,7 +25,8 @@
     <span class="filter-icon">⌕</span>
     <input id="filterInput" type="search" placeholder="筛选标题 / 路径" autocomplete="off" spellcheck="false">
   </label>
-  <a id="editLink" class="icon-btn edit-btn" target="_blank" rel="noopener" title="在 GitHub 编辑当前笔记" hidden>✎</a>
+  <button id="editNote" class="site-action" type="button" hidden>编辑</button>
+  <button id="newNote" class="site-action site-action-primary" type="button">＋ 新建笔记</button>
 </header>
 
 <div class="backdrop" id="backdrop" hidden></div>
@@ -54,8 +55,7 @@
       <p class="home-sub" id="homeSub"></p>
       <ul class="recent" id="recentList"></ul>
       <div class="home-tip">
-        <p><strong>怎么写笔记？</strong>在仓库 <code>notes/</code> 下新建 <code>.md</code> 文件，图片放到 <code>notes/assets/</code>，推送到 <code>main</code> 即可。</p>
-        <p>也可以在任何一篇笔记里点右上角 ✎ 直接跳到 GitHub 网页编辑器，图片可以拖进去自动上传。</p>
+        <p>点右上角「新建笔记」开始写作，或打开一篇笔记点「编辑」。草稿会自动保存在当前浏览器。</p>
       </div>
     </section>
 
@@ -65,6 +65,84 @@
   </main>
 </div>
 
+<dialog id="wikiEditor" class="wiki-editor" aria-labelledby="editorTitle">
+  <div class="editor-shell">
+    <header class="editor-header">
+      <div class="editor-identity">
+        <h1 id="editorTitle">新建笔记</h1>
+        <label class="editor-path" for="editorPath">
+          <span>文件路径</span>
+          <span class="editor-path-field">
+            <span aria-hidden="true">notes/</span>
+            <input id="editorPath" type="text" placeholder="技术/新笔记.md" aria-label="文件路径，相对于 notes 目录" spellcheck="false" autocomplete="off">
+          </span>
+        </label>
+      </div>
+      <button id="editorClose" class="site-action" type="button">返回阅读</button>
+    </header>
+
+    <div class="editor-bar">
+      <div id="editorTools" class="editor-tools" role="group" aria-label="Markdown 格式">
+        <button type="button" data-insert="heading" title="插入二级标题">H2</button>
+        <button type="button" data-insert="bold" title="加粗（Ctrl 或 ⌘ + B）"><strong>粗体</strong></button>
+        <button type="button" data-insert="list">列表</button>
+        <button type="button" data-insert="task">待办</button>
+        <button type="button" data-insert="link">链接</button>
+        <button type="button" data-insert="image">图片</button>
+        <button type="button" data-insert="code">代码块</button>
+        <button type="button" data-insert="table">表格</button>
+      </div>
+      <div id="editorViews" class="editor-views" role="group" aria-label="显示模式">
+        <button type="button" data-mode="write" aria-pressed="false">编辑</button>
+        <button type="button" data-mode="split" aria-pressed="true">并排</button>
+        <button type="button" data-mode="preview" aria-pressed="false">预览</button>
+      </div>
+    </div>
+
+    <div class="editor-panes" id="editorPanes" data-mode="split">
+      <section class="editor-write" aria-labelledby="editorSourceLabel">
+        <label id="editorSourceLabel" class="editor-pane-label" for="editorSource">Markdown</label>
+        <textarea id="editorSource" placeholder="用 # 写标题，然后开始正文…" spellcheck="false"></textarea>
+      </section>
+      <section class="editor-preview-pane" aria-labelledby="editorPreviewLabel">
+        <h2 id="editorPreviewLabel" class="editor-pane-label">实时预览</h2>
+        <div class="editor-preview-scroll">
+          <p id="editorPreviewEmpty" class="editor-preview-empty">写下第一行，这里会显示笔记的样子。</p>
+          <article id="editorPreview" class="note markdown-body" hidden></article>
+        </div>
+      </section>
+    </div>
+
+    <footer class="editor-footer">
+      <div class="editor-summary">
+        <span id="editorDraftStatus" class="editor-draft-status" role="status"></span>
+        <span id="editorCount" class="editor-count"></span>
+      </div>
+      <div class="editor-actions">
+        <button id="editorDownload" class="site-action" type="button">下载 Markdown</button>
+        <button id="editorPublish" class="site-action site-action-primary" type="button">发布到 GitHub</button>
+      </div>
+    </footer>
+
+    <form id="editorPublishForm" class="editor-publish" hidden>
+      <div>
+        <label for="editorToken">GitHub 访问令牌</label>
+        <p>选择此仓库，授予 <code>Contents: Read and write</code>。关闭编辑器后会清除令牌。<a id="editorTokenHelp" target="_blank" rel="noopener noreferrer">创建令牌</a></p>
+      </div>
+      <div class="editor-publish-controls">
+        <input id="editorToken" type="password" required placeholder="github_pat_…" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <button id="editorCommit" type="submit" class="site-action site-action-primary">确认提交</button>
+        <button id="editorCancelPublish" type="button" class="site-action">取消</button>
+      </div>
+    </form>
+    <div id="editorResult" class="editor-result" hidden>
+      <span id="editorMessage" role="status"></span>
+      <a id="editorCommitLink" target="_blank" rel="noopener noreferrer" hidden>查看提交</a>
+      <button id="editorReload" class="site-action" type="button" hidden>载入 GitHub 版本</button>
+    </div>
+  </div>
+</dialog>
+
 <noscript><p style="padding:2rem;font-family:system-ui">这个站点需要 JavaScript 才能把 Markdown 渲染成网页。</p></noscript>
 
 <script src="assets/vendor/markdown-it.min.js"></script>
@@ -72,6 +150,6 @@
 <script src="assets/vendor/markdown-it-task-lists.min.js"></script>
 <script src="assets/vendor/highlight.min.js"></script>
 <script src="assets/vendor/purify.min.js"></script>
-<script src="assets/app.js"></script>
+<script type="module" src="assets/app.js"></script>
 </body>
 </html>

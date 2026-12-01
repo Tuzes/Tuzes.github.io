@@ -1,6 +1,8 @@
 /* 运行时 Markdown 笔记站 —— 无构建、纯前端渲染。
  * 数据来源：仓库里的 notes/**.md 与构建时生成的 notes/index.json
  */
+import { bindEditor, encodeNotePath } from './editor.js';
+
 (function () {
   'use strict';
 
@@ -25,7 +27,8 @@
     bannerAction: document.getElementById('bannerAction'),
     bannerClose: document.getElementById('bannerClose'),
     filter: document.getElementById('filterInput'),
-    editLink: document.getElementById('editLink'),
+    editNote: document.getElementById('editNote'),
+    editor: document.getElementById('wikiEditor'),
     repoLink: document.getElementById('repoLink'),
     buildInfo: document.getElementById('buildInfo'),
     menuBtn: document.getElementById('menuBtn'),
@@ -36,7 +39,8 @@
 
   var state = {
     manifest: null,
-    current: null,     // { path, sha1, title }
+    current: null,     // { path, sha1, source }
+    navigation: 0,
     filter: '',
     bannerAction: null
   };
@@ -160,7 +164,7 @@
   function navLink(f) {
     var a = document.createElement('a');
     a.className = 'nav-link';
-    a.href = '#/' + encodeURI(f.path);
+    a.href = '#/' + encodeNotePath(f.path);
     a.title = f.path;
     a.dataset.path = f.path;
     if (f.date) {
@@ -231,12 +235,13 @@
 
   /* ---------------- home ---------------- */
   function showHome() {
+    state.navigation++;
     state.current = null;
     el.note.hidden = true;
     el.note.innerHTML = '';
     el.status.hidden = true;
     el.home.hidden = false;
-    el.editLink.hidden = true;
+    el.editNote.hidden = true;
     document.title = 'Tuzes 的笔记';
     document.body.classList.remove('drawer-open');
     markActive();
@@ -252,7 +257,7 @@
       var t = document.createElement('time');
       t.textContent = fmtDate(f.date) || '—';
       var a = document.createElement('a');
-      a.href = '#/' + encodeURI(f.path);
+      a.href = '#/' + encodeNotePath(f.path);
       a.textContent = f.title || basename(f.path);
       li.appendChild(t);
       li.appendChild(a);
@@ -313,7 +318,8 @@
   }
 
   function fixResourceUrls(article, notePath) {
-    var baseUrl = new URL(noteDir(notePath), location.href).href;
+    var siteUrl = new URL('./', location.href);
+    var baseUrl = new URL(encodeNotePath(noteDir(notePath)), siteUrl);
 
     Array.prototype.forEach.call(article.querySelectorAll('img'), function (img) {
       var src = img.getAttribute('src');
@@ -336,8 +342,8 @@
       if (href.charAt(0) === '#' || /^(mailto:|tel:)/i.test(href)) return;
       var abs;
       try { abs = new URL(href, baseUrl); } catch (e) { return; }
-      if (/\.md$/i.test(abs.pathname)) {
-        a.href = '#/' + abs.pathname.replace(/^\//, '');
+      if (/\.md$/i.test(abs.pathname) && abs.origin === siteUrl.origin && abs.pathname.startsWith(siteUrl.pathname)) {
+        a.href = '#/' + abs.pathname.slice(siteUrl.pathname.length);
         a.removeAttribute('target');
       } else {
         a.href = abs.href;
@@ -376,32 +382,35 @@
     });
   }
 
-  function renderNote(src, path, file) {
-    var parsed = splitFrontmatter(src);
-    var body = parsed.body;
-    var data = parsed.data || {};
-
-    var html = md.render(body);
-    if (window.DOMPurify) {
-      html = window.DOMPurify.sanitize(html, {
-        ADD_ATTR: ['target', 'rel', 'align', 'loading', 'decoding'],
-        ALLOW_DATA_ATTR: true
-      });
+  function renderMarkdown(article, body, path, preview) {
+    if (!window.DOMPurify || !window.DOMPurify.isSupported) {
+      article.textContent = body;
+      return;
     }
-
-    var article = el.note;
-    article.innerHTML = html;
-    article.hidden = false;
-    el.home.hidden = true;
-    el.status.hidden = true;
-
-    fixResourceUrls(article, path);
-
+    var markup = window.DOMPurify.sanitize(md.render(body), {
+      RETURN_DOM_FRAGMENT: true,
+      ADD_ATTR: ['target', 'rel', 'align', 'loading', 'decoding'],
+      FORBID_TAGS: ['form', 'style'],
+      FORBID_ATTR: ['style'],
+      SANITIZE_NAMED_PROPS: preview
+    });
+    fixResourceUrls(markup, path);
+    article.replaceChildren(markup);
     Array.prototype.forEach.call(article.querySelectorAll('pre code'), function (code) {
       if (window.hljs) {
         try { window.hljs.highlightElement(code); } catch (e) { /* noop */ }
       }
     });
+  }
+
+  function renderNote(src, path) {
+    var parsed = splitFrontmatter(src);
+    var data = parsed.data;
+    var article = el.note;
+    renderMarkdown(article, parsed.body, path, false);
+    article.hidden = false;
+    el.home.hidden = true;
+    el.status.hidden = true;
     addCopyButtons(article);
 
     highlightIds(article);
@@ -432,9 +441,7 @@
     if (toc) article.insertBefore(toc, meta.nextSibling);
 
     document.title = title + ' · Tuzes 的笔记';
-    el.editLink.hidden = false;
-    el.editLink.href = 'https://github.com/' + cfg.repo + '/edit/' + cfg.branch + '/' + path;
-    el.editLink.title = '在 GitHub 编辑 ' + path;
+    el.editNote.hidden = false;
 
     markActive();
     return title;
@@ -444,13 +451,25 @@
   function openNote(path, opts) {
     opts = opts || {};
     if (!state.manifest) return Promise.resolve();
+    var request = ++state.navigation;
+    state.current = null;
+    el.editNote.hidden = true;
+    hideBanner();
+    if (!path.startsWith('notes/') || !/\.md$/i.test(path) || path.split('/').some(function (segment) {
+      return !segment || segment === '.' || segment === '..' || segment.includes('\\');
+    })) {
+      el.note.hidden = true;
+      el.home.hidden = true;
+      showStatus('找不到这篇笔记。');
+      return Promise.resolve();
+    }
     var file = null;
     for (var i = 0; i < state.manifest.files.length; i++) {
       if (state.manifest.files[i].path === path) { file = state.manifest.files[i]; break; }
     }
 
     var bust = file ? file.sha1.slice(0, 8) : String(Date.now());
-    var url = encodeURI(path) + '?v=' + bust;
+    var url = encodeNotePath(path) + '?v=' + bust;
 
     var prevScroll = opts.keepScroll ? window.scrollY : 0;
 
@@ -460,8 +479,9 @@
         return res.text();
       })
       .then(function (text) {
-        state.current = { path: path, sha1: file ? file.sha1 : null };
-        renderNote(text, path, file);
+        if (request !== state.navigation) return;
+        state.current = { path: path, sha1: file ? file.sha1 : null, source: text };
+        renderNote(text, path);
         if (!opts.keepScroll) {
           try { window.scrollTo({ top: 0 }); } catch (e) { /* noop */ }
         } else {
@@ -472,6 +492,8 @@
         if (el.backdrop) el.backdrop.hidden = true;
       })
       .catch(function (err) {
+        if (request !== state.navigation) return;
+        state.current = null;
         el.note.hidden = true;
         el.home.hidden = true;
         showStatus('加载笔记失败：' + escapeHtml(path) + '<br>(' + escapeHtml(err.message) + ')');
@@ -510,7 +532,10 @@
       renderNav();
       updateBuildInfo();
 
-      if (!state.current) { showHome(); return; }
+      if (!state.current) {
+        if (!routePath()) showHome();
+        return;
+      }
 
       var file = null;
       for (var i = 0; i < next.files.length; i++) {
@@ -573,6 +598,7 @@
     }
 
     document.addEventListener('keydown', function (e) {
+      if (el.editor.open) return;
       if (e.key === 'Escape') {
         document.body.classList.remove('drawer-open');
         el.menuBtn.setAttribute('aria-expanded', 'false');
@@ -595,6 +621,16 @@
   /* ---------------- boot ---------------- */
   function boot() {
     bind();
+    bindEditor({
+      repo: cfg.repo,
+      branch: cfg.branch,
+      currentNote: function () { return state.current; },
+      renderPreview: function (source, path, article) {
+        var body = splitFrontmatter(source).body;
+        renderMarkdown(article, body, path, true);
+        return Boolean(body.trim());
+      }
+    });
     fetchManifest()
       .then(function (manifest) {
         state.manifest = manifest;
