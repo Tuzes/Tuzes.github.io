@@ -544,8 +544,6 @@ body:has(.wiki-editor[open]) { overflow: hidden; }
 .editor-preview-empty { margin-top: 0; color: var(--fg-muted); }
 
 .visual-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 24px; }
-.visual-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 43px; padding-block: 5px; }
-.visual-controls .site-action { min-height: 30px; padding-block: 3px; }
 .visual-document.note.markdown-body {
   width: min(100%, 830px);
   min-height: 100%;
@@ -554,50 +552,21 @@ body:has(.wiki-editor[open]) { overflow: hidden; }
   font-size: 1rem;
   outline: none;
   overflow-wrap: anywhere;
+  cursor: text;
 }
-.visual-block { position: relative; margin: 0 0 1rem; border-radius: 5px; }
-.visual-block > :first-child { margin-top: 0; }
-.visual-block > :last-child { margin-bottom: 0; }
-.visual-document .visual-block table { display: block; }
-.visual-block[data-editable] { cursor: text; outline: none; }
-.visual-block[data-editable]:hover { background: var(--bg-soft); }
-.visual-block[data-editable]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.visual-block[data-editable]:empty { min-height: 1.5em; background: var(--bg-soft); }
-.visual-block[data-editable]:empty::before { content: '编辑此段 Markdown'; color: var(--fg-muted); font-size: .875rem; }
-.visual-block[data-editable] a, .visual-block[data-editable] summary { cursor: inherit; }
-.visual-active { background: var(--bg-soft); box-shadow: -3px 0 var(--accent); }
-.visual-input {
-  display: block;
-  field-sizing: content;
-  width: 100%;
-  min-height: 1.72em;
-  padding: 0 4px;
-  border: 0;
-  outline: none;
-  resize: none;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  tab-size: 2;
-}
-.visual-input[data-kind="source"] { font: .9375rem / 1.65 ui-monospace, Menlo, Consolas, monospace; }
-.visual-input[data-kind^="h"] { font-weight: 600; line-height: 1.3; }
-.visual-input[data-kind="h1"] { font-size: 2em; }
-.visual-input[data-kind="h2"] { font-size: 1.5em; }
-.visual-input[data-kind="h3"] { font-size: 1.25em; }
-.visual-add {
-  display: block;
-  margin: 0 0 1rem;
-  padding: 3px 8px;
-  border: 1px dashed var(--border);
-  border-radius: 6px;
-  background: transparent;
+.visual-document > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  content: '写下正文…';
   color: var(--fg-muted);
-  font: inherit;
-  font-size: .875rem;
-  cursor: pointer;
+  float: left;
+  height: 0;
+  pointer-events: none;
 }
-.visual-add:hover { color: var(--accent); border-color: var(--accent); }
+.visual-document .ProseMirror-selectednode { outline-color: var(--accent); }
+.visual-document .document-task { list-style: none; }
+.document-task > input { position: absolute; left: -1.3em; top: .4em; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.document-task > div > :last-child, .visual-document td > p, .visual-document th > p { margin: 0; }
+.document-raw { margin-bottom: 1rem; cursor: default; }
+.document-raw > :last-child { margin-bottom: 0; }
 
 .editor-footer { border-top: 1px solid var(--border); background: var(--bg-soft); }
 .editor-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px; font-size: .875rem; }
@@ -635,7 +604,6 @@ body:has(.wiki-editor[open]) { overflow: hidden; }
   .editor-header { flex-wrap: wrap; }
   .editor-identity { flex-basis: 200px; }
   .editor-pane-label, .editor-write textarea, .editor-preview-scroll { padding-inline: 12px; }
-  .visual-shortcut { display: none; }
   .visual-document.note.markdown-body { padding: 20px 16px 36px; }
   .editor-views [data-mode="split"] { display: none; }
   .editor-footer { flex-wrap: wrap; }

@@ -2,11 +2,11 @@
 
 https://tuzes.github.io/ —— 运行时渲染的 Markdown 笔记站。
 
-仓库里只存 `.md` 和图片，页面打开时由浏览器把 Markdown 渲染成 HTML，没有构建产物、没有数据库。
+笔记以 `.md` 和图片保存。页面打开时由浏览器把 Markdown 渲染成 HTML，构建时生成笔记索引并打包浏览器资源。
 
 ## 写笔记
 
-在站点右上角点「新建笔记」，或打开现有笔记点「编辑」。默认进入「即时编辑」。点击已经排版的正文，就能在原处修改该段。按 `Ctrl` / `⌘` + `Enter` 完成该段并重新排版，普通段落按 `Enter` 可继续写下一段。需要修改 Frontmatter、脚注定义或整份 Markdown 时，可以切到「源码」或「并排」。草稿会自动保存在本机，也可以下载 `.md` 文件。新笔记支持中文路径和子目录，例如 `技术/在线编辑.md`。
+在站点右上角点「新建笔记」，或打开现有笔记点「编辑」。默认进入「文档编辑」，可以在排版后的正文里连续输入、跨段选择和退格，格式工具直接应用到正文。需要修改 Frontmatter、脚注定义或特殊 HTML 时，可以切到「源码」或「并排」。草稿会自动保存在本机，也可以下载 `.md` 文件。新笔记支持中文路径和子目录，例如 `技术/在线编辑.md`。
 
 「并排」模式可勾选「同步滚动」。右侧预览会跟随左侧源码所在的段落，输入触发重新渲染时也会重新对齐。
 
@@ -46,7 +46,8 @@ npm run dev        # 生成 _site/ 并在 http://127.0.0.1:8787/ 起服务
 index.html                    外壳
 assets/app.js                 路由 / 渲染 / 热更新
 assets/editor.js              在线编辑 / 草稿 / GitHub 提交
-assets/visual-editor.js       即时编辑 / Markdown 段落映射
+assets/document-editor.js     连续富文本编辑
+assets/document-markdown.js   文档编辑与 Markdown 转换
 assets/styles.css             样式
 assets/vendor/                第三方库（已提交，运行时不依赖 CDN）
 notes/**.md                   笔记

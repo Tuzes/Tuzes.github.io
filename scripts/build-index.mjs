@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /* 构建脚本：扫描 notes/ 下的 Markdown，生成 notes/index.json，并把静态资源拷贝到 _site/
- * 依赖：只用 Node 内置模块（Node 18+，CI 用 22）
+ * 同时打包浏览器使用的编辑器资源。CI 使用 Node 22。
  */
 import { readdir, readFile, writeFile, mkdir, cp, rm, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { build } from 'esbuild';
 import path from 'node:path';
 
 const ROOT = process.cwd();
@@ -102,7 +103,7 @@ const buildId = createHash('sha1')
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 
-for (const entry of ['index.html', 'README.md', '404.html']) {
+for (const entry of ['README.md', '404.html']) {
   try {
     await stat(path.join(ROOT, entry));
     await cp(path.join(ROOT, entry), path.join(OUT, entry));
@@ -114,10 +115,34 @@ await cp(assets, path.join(OUT, 'assets'), { recursive: true });
 // Keep the HTML, stylesheet and JavaScript modules on the same release under Pages caching.
 const uiFiles = (await readdir(assets)).filter(name => /\.(js|css)$/.test(name)).sort();
 const uiHash = createHash('sha256');
+uiHash.update(await readFile(path.join(ROOT, 'package-lock.json')));
+uiHash.update(await readFile(new URL(import.meta.url)));
 for (const name of uiFiles) uiHash.update(name).update(await readFile(path.join(assets, name)));
 const uiDir = `assets/ui-${uiHash.digest('hex').slice(0, 12)}`;
-await mkdir(path.join(OUT, uiDir));
-for (const name of uiFiles) await cp(path.join(assets, name), path.join(OUT, uiDir, name));
+const uiOutput = path.join(OUT, uiDir);
+const { metafile } = await build({
+  entryPoints: [path.join(assets, 'app.js')], outdir: uiOutput,
+  bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, metafile: true,
+  banner: { js: '/* Third-party notices: ./third-party-licenses.txt */' }, legalComments: 'eof'
+});
+const packages = new Set(Object.keys(metafile.inputs).flatMap(file => {
+  const match = file.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)/);
+  return match ? [match[1]] : [];
+}));
+const notices = await Promise.all([...packages].sort().map(async name => {
+  const dir = path.join(ROOT, 'node_modules', name);
+  const files = (await readdir(dir)).filter(file => /^license(?:[._-].*)?$/i.test(file));
+  const contents = await Promise.all(files.map(file => readFile(path.join(dir, file), 'utf8')));
+  return contents.length ? `${name}\n\n${contents.join('\n\n')}` : '';
+}));
+await writeFile(path.join(uiOutput, 'third-party-licenses.txt'), notices.filter(Boolean).join('\n\n-----\n\n'));
+const styles = await Promise.all([
+  'node_modules/prosemirror-view/style/prosemirror.css',
+  'node_modules/prosemirror-tables/style/tables.css',
+  'assets/styles.css'
+].map(file => readFile(path.join(ROOT, file), 'utf8')));
+await writeFile(path.join(uiOutput, 'styles.css'), styles.join('\n'));
+for (const name of await readdir(uiOutput)) await cp(path.join(uiOutput, name), path.join(OUT, 'assets', name));
 const index = await readFile(path.join(ROOT, 'index.html'), 'utf8');
 await writeFile(path.join(OUT, 'index.html'), index.replace(/(src|href)="assets\/(app\.js|styles\.css)"/g, `$1="${uiDir}/$2"`));
 

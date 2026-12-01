@@ -1,8 +1,8 @@
-/* 运行时 Markdown 笔记站 —— 无构建、纯前端渲染。
+/* 运行时 Markdown 笔记站 —— 纯前端渲染。
  * 数据来源：仓库里的 notes/**.md 与构建时生成的 notes/index.json
  */
 import { bindEditor, encodeNotePath } from './editor.js';
-import { renderSourceBlocks } from './visual-editor.js';
+import { renderSourceBlocks } from './source-blocks.js';
 
 (function () {
   'use strict';
@@ -47,14 +47,22 @@ import { renderSourceBlocks } from './visual-editor.js';
   };
 
   /* ---------------- markdown ---------------- */
-  var md = window.markdownit({
-    html: true,        // 允许 <details> 之类的内联 HTML，输出会过 DOMPurify
-    linkify: true,
-    typographer: true,
-    breaks: false
-  });
-  if (window.markdownitFootnote) md.use(window.markdownitFootnote);
-  if (window.markdownitTaskLists) md.use(window.markdownitTaskLists, { enabled: false });
+  function createMarkdown(typographer) {
+    var parser = window.markdownit({ html: true, linkify: true, typographer: typographer });
+    if (window.markdownitFootnote) parser.use(window.markdownitFootnote);
+    if (window.markdownitTaskLists) parser.use(window.markdownitTaskLists, { enabled: false });
+    ['th_open', 'td_open'].forEach(function (type) {
+      parser.renderer.rules[type] = function (tokens, index, options, env, renderer) {
+        var token = tokens[index];
+        var align = (token.attrGet('style') || '').match(/^text-align:(left|center|right)$/);
+        if (align) token.attrSet('align', align[1]);
+        return renderer.renderToken(tokens, index, options);
+      };
+    });
+    return parser;
+  }
+  var md = createMarkdown(true);
+  var documentMarkdown = createMarkdown(false);
 
   /* ---------------- utils ---------------- */
   function $(id) { return document.getElementById(id); }
@@ -71,6 +79,13 @@ import { renderSourceBlocks } from './visual-editor.js';
     var parts = path.split('/');
     parts.pop();
     return parts.length ? parts.join('/') + '/' : './';
+  }
+
+  function resolveNoteResource(src, path) {
+    var raw = md.normalizeLink(src);
+    if (!md.validateLink(raw)) return '';
+    try { return new URL(raw, new URL(encodeNotePath(noteDir(path)), location.href)).href; }
+    catch (e) { return ''; }
   }
 
   function slugify(text) {
@@ -383,7 +398,7 @@ import { renderSourceBlocks } from './visual-editor.js';
     });
   }
 
-  function renderMarkdownHtml(html, path, preview) {
+  function renderMarkdownHtml(html, path, preview, forEditing) {
     var markup = window.DOMPurify.sanitize(html, {
       RETURN_DOM_FRAGMENT: true,
       ADD_ATTR: ['target', 'rel', 'align', 'loading', 'decoding'],
@@ -391,6 +406,7 @@ import { renderSourceBlocks } from './visual-editor.js';
       FORBID_ATTR: ['style'],
       SANITIZE_NAMED_PROPS: preview
     });
+    if (forEditing) return markup;
     fixResourceUrls(markup, path);
     Array.prototype.forEach.call(markup.querySelectorAll('pre code'), function (code) {
       if (window.hljs) {
@@ -624,6 +640,17 @@ import { renderSourceBlocks } from './visual-editor.js';
   }
 
   /* ---------------- boot ---------------- */
+  function readSourceBlocks(source, path, forEditing) {
+    var body = splitFrontmatter(source).body;
+    var offset = source.length - body.length;
+    if (!window.DOMPurify || !window.DOMPurify.isSupported) {
+      return { offset: offset, blocks: body ? [{ start: offset, end: source.length, content: document.createTextNode(body) }] : [] };
+    }
+    return { offset: offset, blocks: renderSourceBlocks(forEditing ? documentMarkdown : md, body, offset, function (html) {
+      return renderMarkdownHtml(html, path, true, forEditing);
+    }) };
+  }
+
   function boot() {
     bind();
     bindEditor({
@@ -631,14 +658,13 @@ import { renderSourceBlocks } from './visual-editor.js';
       branch: cfg.branch,
       currentNote: function () { return state.current; },
       renderBlocks: function (source, path) {
-        var body = splitFrontmatter(source).body;
-        var offset = source.length - body.length;
-        if (!window.DOMPurify || !window.DOMPurify.isSupported) {
-          return body ? [{ start: offset, end: source.length, kind: 'source', content: document.createTextNode(body) }] : [];
-        }
-        return renderSourceBlocks(md, body, offset, function (html) {
-          return renderMarkdownHtml(html, path, true);
-        });
+        return readSourceBlocks(source, path, false).blocks;
+      },
+      readDocument: function (source) { return readSourceBlocks(source, '', true); },
+      resolveImage: resolveNoteResource,
+      normalizeLink: function (url) {
+        var normalized = md.normalizeLink(url);
+        return md.validateLink(normalized) ? normalized : '';
       },
       renderPreview: function (source, path, article) {
         var body = splitFrontmatter(source).body;

@@ -1,4 +1,3 @@
-import { bindVisualEditor } from './visual-editor.js';
 import { bindPreviewScroll } from './preview-scroll.js';
 
 export function encodeNotePath(path) {
@@ -39,7 +38,7 @@ function decodeContent(encoded) {
   return new TextDecoder().decode(Uint8Array.from(atob(encoded.replace(/\s/g, '')), char => char.charCodeAt(0)));
 }
 
-export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlocks }) {
+export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlocks, readDocument, resolveImage, normalizeLink }) {
   const dialog = document.getElementById('wikiEditor');
   const get = name => dialog.querySelector('#editor' + name);
   const pathInput = get('Path');
@@ -71,22 +70,26 @@ export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlo
   let busy = false;
   let draftSaved = true;
   let storedDraft = null;
+  let visual;
+  let opening = false;
 
   const draftKey = () => 'wiki-draft:' + repo + ':' + branch + ':' + (note.path || 'new');
   const pathValue = () => note.path || 'notes/' + pathInput.value.trim().replace(/^notes\//, '');
   const hasChanges = () => source.value !== normalizeSource(note.source) || (!note.path && Boolean(pathInput.value));
   const previewPath = () => validPath(pathValue()) ? pathValue() : 'notes/draft.md';
   const visualArticle = get('VisualArticle');
-  const visualDone = get('VisualDone');
-  const visual = visualArticle && bindVisualEditor({
-    article: visualArticle,
-    scroll: get('VisualScroll'),
-    done: visualDone,
-    readText: () => source.value,
-    writeText: value => { source.value = value; updateDraft(); },
-    renderBlocks: value => renderBlocks(value, previewPath()),
-    isBusy: () => busy
-  });
+
+  async function loadDocumentEditor() {
+    const { bindDocumentEditor } = await import('./document-editor.js');
+    visual = bindDocumentEditor({
+      article: visualArticle,
+      readDocument,
+      writeText: value => { source.value = value; updateDraft(); },
+      resolveImage: url => resolveImage(url, previewPath()),
+      normalizeLink,
+      isBusy: () => busy
+    });
+  }
 
   function writeDraft(value) {
     try {
@@ -151,13 +154,12 @@ export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlo
   }
 
   function setView(mode) {
-    if (panes.dataset.mode === 'visual' && mode !== 'visual') visual.finish();
     panes.dataset.mode = mode;
     if (syncScroll) get('SyncScrollLabel').hidden = mode !== 'split';
     for (const button of views.querySelectorAll('button')) {
       button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     }
-    if (mode === 'visual') visual.render();
+    if (mode === 'visual') visual.load(source.value);
     else updatePreview();
   }
 
@@ -173,8 +175,15 @@ export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlo
     pathInput.readOnly = Boolean(note.path) || busy;
   }
 
-  function open(current) {
-    if (dialog.open) return;
+  async function open(current) {
+    if (dialog.open || opening) return;
+    if (visualArticle && !visual) {
+      opening = true;
+      try { await loadDocumentEditor(); }
+      catch { /* Source editing remains available if the editor fails to load. */ }
+      finally { opening = false; }
+      views.querySelector('[data-mode="visual"]').disabled = !visual;
+    }
     note = current ? { path: current.path, source: current.source } : { path: '', source: '' };
     const draft = readDraft();
     const publishedSource = note.source;
@@ -188,12 +197,13 @@ export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlo
     setNoteLabels();
     updateDraft();
     const mode = visual ? 'visual' : mobileLayout.matches ? 'write' : 'split';
+    if (visualArticle && !visual) setResult('文档编辑加载失败，可以继续使用源码或并排模式。', 'error');
     visual?.reset();
     setView(mode);
     dialog.showModal();
     if (visual) {
-      if (!source.value.trim()) visual.startWriting();
-      else visualArticle.focus({ preventScroll: true });
+      get('VisualScroll').scrollTop = 0;
+      if (!mobileLayout.matches || !source.value.trim()) visual.focus();
     } else source.focus();
   }
 
@@ -202,7 +212,7 @@ export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlo
     saveDraft();
     if (hasChanges() && !draftSaved && !window.confirm('草稿无法自动保存，仍要返回阅读吗？')) return;
     clearTimeout(previewTimer);
-    visual?.finish();
+    visual?.reset();
     hidePublish();
     dialog.close();
   }
@@ -210,8 +220,12 @@ export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlo
   function insertFormat(name) {
     const format = formats[name];
     if (busy || !format) return;
+    if (panes.dataset.mode === 'visual') {
+      visual.applyFormat(name);
+      return;
+    }
     if (panes.dataset.mode === 'preview') setView('write');
-    const field = panes.dataset.mode === 'visual' ? visual.startWriting() : source;
+    const field = source;
     const value = field.value;
     let start = field.selectionStart;
     let end = field.selectionEnd;
@@ -395,13 +409,13 @@ export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlo
     } else close();
   });
 
-  source.addEventListener('input', () => {
-    visual?.reset();
-    updateDraft();
-  });
+  source.addEventListener('input', updateDraft);
   pathInput.addEventListener('input', () => {
     updateDraft();
-    if (panes.dataset.mode === 'visual') visual.render();
+    visual?.refreshImages();
+  });
+  tools.addEventListener('mousedown', event => {
+    if (panes.dataset.mode === 'visual' && event.target.closest('[data-insert]')) event.preventDefault();
   });
   tools.addEventListener('click', event => {
     const button = event.target.closest('[data-insert]');
@@ -412,11 +426,6 @@ export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlo
     if (button && button.dataset.mode !== panes.dataset.mode) setView(button.dataset.mode);
   });
   syncScroll?.addEventListener('change', updatePreview);
-  dialog.addEventListener('focusin', event => {
-    if (visual?.editing() && event.target !== visualDone && !visualArticle.contains(event.target) && !tools.contains(event.target)) {
-      visual.finish();
-    }
-  });
   preview.addEventListener('click', event => {
     const link = event.target.closest('a');
     if (link?.getAttribute('href')?.startsWith('#')) event.preventDefault();
@@ -427,7 +436,7 @@ export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlo
   dialog.addEventListener('keydown', event => {
     if (event.isComposing || event.keyCode === 229 || !(event.ctrlKey || event.metaKey)) return;
     const key = event.key.toLowerCase();
-    if (key === 'b' && (event.target === source || event.target === visual?.editing())) {
+    if (key === 'b' && event.target === source) {
       event.preventDefault();
       insertFormat('bold');
     }
@@ -473,8 +482,8 @@ export function bindEditor({ repo, branch, currentNote, renderPreview, renderBlo
     updateDraft();
     if (panes.dataset.mode === 'preview') setView('write');
     if (panes.dataset.mode === 'visual') {
-      visual.render();
-      visualArticle.focus({ preventScroll: true });
+      visual.load(source.value);
+      visual.focus();
     }
     else source.focus();
   });
